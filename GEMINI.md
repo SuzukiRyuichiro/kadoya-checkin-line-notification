@@ -8,6 +8,10 @@ This is a Cloudflare Worker project developed in TypeScript. The primary goal of
 
 The project is configured to be deployed on Cloudflare's serverless platform, as indicated by the `wrangler.jsonc` configuration file. It uses `bun` for package management.
 
+For example webhook payload, check `src/example-payload.json` which has the shape of the JSON that we will receive on webhook.
+
+How the flow works is [wbhook received] => [check the signature] => [parse JSON and formulate a message] => [Send request to LINE API to send a message]
+
 ### Key Technologies
 
 - **Runtime:** Cloudflare Workers
