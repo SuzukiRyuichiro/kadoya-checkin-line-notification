@@ -54,10 +54,10 @@ export default {
 				return new Response("Invalid signature", { status: 401 });
 			}
 
-			const message = createLineMessage(payload);
+			const messageObject = createLineMessage(payload);
 
 			console.log("Sending LINE message...");
-			await sendLineMessage(message, env);
+			await sendLineMessage(messageObject, env);
 
 			return new Response("Webhook received and LINE notification sent", { status: 200 });
 		} catch (e) {
@@ -67,7 +67,9 @@ export default {
 	},
 } satisfies ExportedHandler<Env>;
 
-const createLineMessage = (payload: TallyWebhookPayload): string => {
+type MessageObject = { text: String, photoUrl: string | null }
+
+const createLineMessage = (payload: TallyWebhookPayload): MessageObject => {
 	const fields = payload.data.fields;
 
 	const getFieldValue = (labelPart: string) => {
@@ -92,19 +94,20 @@ const createLineMessage = (payload: TallyWebhookPayload): string => {
 	// Handle Passport photo (File Upload)
 	const photoField = fields.find((f) => f.label.includes("Passport photo"));
 	const files = photoField?.value as any[] | null;
-	const photoUrl = files?.[0]?.url || "なし";
+	const photoUrl = files?.[0]?.url;
 
-	return [
-		"🔔 新しいチェックインがありました",
-		`氏名: ${name}`,
-		`国籍: ${nationality}`,
-		`パスポート番号: ${passportNumber}`,
-		`期間: ${checkIn} 〜 ${checkOut}`,
-		`パスポート写真: ${photoUrl}`,
-	].join("\n");
+	return {
+		text: [
+			"🔔 新しいチェックインがありました",
+			`氏名: ${name}`,
+			`国籍: ${nationality}`,
+			`パスポート番号: ${passportNumber}`,
+			`期間: ${checkIn} 〜 ${checkOut}`,
+		].join("\n"), photoUrl
+	};
 };
 
-const sendLineMessage = async (message: string, env: Env) => {
+const sendLineMessage = async (messageObject: MessageObject, env: Env) => {
 	const url = "https://api.line.me/v2/bot/message/push";
 
 	const response = await fetch(url, {
@@ -118,7 +121,12 @@ const sendLineMessage = async (message: string, env: Env) => {
 			messages: [
 				{
 					type: "text",
-					text: message,
+					text: messageObject.text,
+				},
+				{
+					type: "image",
+					originalContentUrl: messageObject.photoUrl,
+					previewImageUrl: messageObject.photoUrl
 				},
 			],
 		}),
