@@ -67,7 +67,7 @@ export default {
 	},
 } satisfies ExportedHandler<Env>;
 
-type MessageObject = { text: String, photoUrl: string | null }
+type MessageObject = { text: string, photoUrl: string | null }
 
 const createLineMessage = (payload: TallyWebhookPayload): MessageObject => {
 	const fields = payload.data.fields;
@@ -81,6 +81,20 @@ const createLineMessage = (payload: TallyWebhookPayload): MessageObject => {
 	const checkIn = getFieldValue("Check in date") || "未入力";
 	const checkOut = getFieldValue("Check out date") || "未入力";
 	const passportNumber = getFieldValue("Passport number") || "未入力";
+
+	// Handle Age calculation
+	const dob = getFieldValue("Date of birth") as string | null;
+	let ageText = "未入力";
+	if (dob) {
+		const birthDate = new Date(dob);
+		const today = new Date();
+		let age = today.getFullYear() - birthDate.getFullYear();
+		const m = today.getMonth() - birthDate.getMonth();
+		if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
+			age--;
+		}
+		ageText = `${age}歳`;
+	}
 
 	// Handle Nationality (Dropdown)
 	const nationalityField = fields.find((f) => f.label.includes("Nationality"));
@@ -100,6 +114,7 @@ const createLineMessage = (payload: TallyWebhookPayload): MessageObject => {
 		text: [
 			"🔔 新しいチェックインがありました",
 			`氏名: ${name}`,
+			`年齢: ${ageText}`,
 			`国籍: ${nationality}`,
 			`パスポート番号: ${passportNumber}`,
 			`期間: ${checkIn} 〜 ${checkOut}`,
@@ -110,26 +125,33 @@ const createLineMessage = (payload: TallyWebhookPayload): MessageObject => {
 const sendLineMessage = async (messageObject: MessageObject, env: Env) => {
 	const url = "https://api.line.me/v2/bot/message/push";
 
+	const messages: { type: 'text' | 'image', text?: string, originalContentUrl?: string, previewImageUrl?: string }[] = [
+		{
+			type: "text",
+			text: messageObject.text,
+		},
+	]
+
+	if (messageObject.photoUrl) {
+		messages.push({
+			type: "image",
+			originalContentUrl: messageObject.photoUrl,
+			previewImageUrl: messageObject.photoUrl
+		});
+	}
+
+	const body = {
+		to: env.LINE_NOTIFICATION_GROUP_ID,
+		messages,
+	}
+
 	const response = await fetch(url, {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json",
 			"Authorization": `Bearer ${env.LINE_CHANNEL_ACCESS_TOKEN}`,
 		},
-		body: JSON.stringify({
-			to: env.LINE_NOTIFICATION_GROUP_ID,
-			messages: [
-				{
-					type: "text",
-					text: messageObject.text,
-				},
-				{
-					type: "image",
-					originalContentUrl: messageObject.photoUrl,
-					previewImageUrl: messageObject.photoUrl
-				},
-			],
-		}),
+		body: JSON.stringify(),
 	});
 
 	if (!response.ok) {
