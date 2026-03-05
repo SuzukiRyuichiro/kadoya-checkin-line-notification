@@ -140,6 +140,8 @@ const sendLineMessage = async (messageObject: MessageObject, env: Env) => {
 		});
 	}
 
+	console.log({ messages });
+
 	const body = {
 		to: env.LINE_NOTIFICATION_GROUP_ID,
 		messages,
@@ -151,7 +153,7 @@ const sendLineMessage = async (messageObject: MessageObject, env: Env) => {
 			"Content-Type": "application/json",
 			"Authorization": `Bearer ${env.LINE_CHANNEL_ACCESS_TOKEN}`,
 		},
-		body: JSON.stringify(),
+		body: JSON.stringify(body),
 	});
 
 	if (!response.ok) {
