@@ -54,10 +54,10 @@ export default {
 				return new Response("Invalid signature", { status: 401 });
 			}
 
-			const messageObject = createLineMessage(payload);
+			const text = createLineMessage(payload);
 
 			console.log("Sending LINE message...");
-			await sendLineMessage(messageObject, env);
+			await sendLineMessage(text, env);
 
 			return new Response("Webhook received and LINE notification sent", { status: 200 });
 		} catch (e) {
@@ -67,9 +67,15 @@ export default {
 	},
 } satisfies ExportedHandler<Env>;
 
-type MessageObject = { text: string, photoUrl: string | null }
+// LINE stores messages in plaintext on its servers, so only send the first 4 characters.
+// The fixed-length mask also hides how long the number is.
+const PASSPORT_VISIBLE_CHARS = 4;
+const maskPassportNumber = (value: unknown): string => {
+	if (typeof value !== "string" || value.trim() === "") return "未入力";
+	return `${value.trim().slice(0, PASSPORT_VISIBLE_CHARS)}****`;
+};
 
-const createLineMessage = (payload: TallyWebhookPayload): MessageObject => {
+const createLineMessage = (payload: TallyWebhookPayload): string => {
 	const fields = payload.data.fields;
 
 	const getFieldValue = (labelPart: string) => {
@@ -80,7 +86,7 @@ const createLineMessage = (payload: TallyWebhookPayload): MessageObject => {
 	const name = getFieldValue("Full name") || "未入力";
 	const checkIn = getFieldValue("Check in date") || "未入力";
 	const checkOut = getFieldValue("Check out date") || "未入力";
-	const passportNumber = getFieldValue("Passport number") || "未入力";
+	const passportNumber = maskPassportNumber(getFieldValue("Passport number"));
 
 	// Handle Age calculation
 	const dob = getFieldValue("Date of birth") as string | null;
@@ -105,46 +111,23 @@ const createLineMessage = (payload: TallyWebhookPayload): MessageObject => {
 		nationalityField?.options?.find((o) => o.id === nationalityId)?.text ||
 		"未入力";
 
-	// Handle Passport photo (File Upload)
-	const photoField = fields.find((f) => f.label.includes("Passport photo"));
-	const files = photoField?.value as any[] | null;
-	const photoUrl = files?.[0]?.url;
-
-	return {
-		text: [
-			"🔔 新しいチェックインがありました",
-			`氏名: ${name}`,
-			`年齢: ${ageText}`,
-			`国籍: ${nationality}`,
-			`パスポート番号: ${passportNumber}`,
-			`期間: ${checkIn} 〜 ${checkOut}`,
-		].join("\n"), photoUrl
-	};
+	return [
+		"🔔 新しいチェックインがありました",
+		`氏名: ${name}`,
+		`年齢: ${ageText}`,
+		`国籍: ${nationality}`,
+		`パスポート番号: ${passportNumber}`,
+		`期間: ${checkIn} 〜 ${checkOut}`,
+	].join("\n");
 };
 
-const sendLineMessage = async (messageObject: MessageObject, env: Env) => {
+// Passport photos are intentionally never sent to LINE (PII); staff can view them in Tally.
+const sendLineMessage = async (text: string, env: Env) => {
 	const url = "https://api.line.me/v2/bot/message/push";
-
-	const messages: { type: 'text' | 'image', text?: string, originalContentUrl?: string, previewImageUrl?: string }[] = [
-		{
-			type: "text",
-			text: messageObject.text,
-		},
-	]
-
-	if (messageObject.photoUrl) {
-		messages.push({
-			type: "image",
-			originalContentUrl: messageObject.photoUrl,
-			previewImageUrl: messageObject.photoUrl
-		});
-	}
-
-	console.log({ messages });
 
 	const body = {
 		to: env.LINE_NOTIFICATION_GROUP_ID,
-		messages,
+		messages: [{ type: "text", text }],
 	}
 
 	const response = await fetch(url, {
