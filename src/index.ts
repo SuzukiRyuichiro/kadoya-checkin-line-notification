@@ -67,14 +67,6 @@ export default {
 	},
 } satisfies ExportedHandler<Env>;
 
-// LINE stores messages in plaintext on its servers, so only send the first 4 characters.
-// The fixed-length mask also hides how long the number is.
-const PASSPORT_VISIBLE_CHARS = 4;
-const maskPassportNumber = (value: unknown): string => {
-	if (typeof value !== "string" || value.trim() === "") return "未入力";
-	return `${value.trim().slice(0, PASSPORT_VISIBLE_CHARS)}****`;
-};
-
 const createLineMessage = (payload: TallyWebhookPayload): string => {
 	const fields = payload.data.fields;
 
@@ -86,7 +78,6 @@ const createLineMessage = (payload: TallyWebhookPayload): string => {
 	const name = getFieldValue("Full name") || "未入力";
 	const checkIn = getFieldValue("Check in date") || "未入力";
 	const checkOut = getFieldValue("Check out date") || "未入力";
-	const passportNumber = maskPassportNumber(getFieldValue("Passport number"));
 
 	// Handle Age calculation
 	const dob = getFieldValue("Date of birth") as string | null;
@@ -116,12 +107,11 @@ const createLineMessage = (payload: TallyWebhookPayload): string => {
 		`氏名: ${name}`,
 		`年齢: ${ageText}`,
 		`国籍: ${nationality}`,
-		`パスポート番号: ${passportNumber}`,
 		`期間: ${checkIn} 〜 ${checkOut}`,
 	].join("\n");
 };
 
-// Passport photos are intentionally never sent to LINE (PII); staff can view them in Tally.
+// Passport photos and numbers are intentionally never sent to LINE (PII); staff can view them in Tally.
 const sendLineMessage = async (text: string, env: Env) => {
 	const url = "https://api.line.me/v2/bot/message/push";
 
